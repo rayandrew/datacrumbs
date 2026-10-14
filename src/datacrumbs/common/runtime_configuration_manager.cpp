@@ -554,7 +554,8 @@ void RuntimeConfigurationManager::derive_configurations() {
   trace_file_path = trace_log_dir / ("trace-" + generated_file_suffix + ".pfw.gz");
   runtime_probe_state_db_path =
       data_dir / ("probes-runtime-status-" + lookup_file_suffix + ".sqlite");
-  server_ready_file = server_run_dir / ("datacrumbs-" + run_id + ".ready");
+  // Per host: hosts can share server_run_dir over NFS, and each server removes its file at start.
+  server_ready_file = server_run_dir / ("datacrumbs-" + run_id + "-" + hostname + ".ready");
   derive_telemetry_sources();
 }
 
