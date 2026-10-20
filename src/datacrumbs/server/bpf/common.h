@@ -147,8 +147,7 @@ static inline __attribute__((always_inline)) int prefix_search(void* trie, struc
 
 #if defined(DATACRUMBS_ENABLE) && (DATACRUMBS_ENABLE == 1)
 #if defined(DATACRUMBS_MODE) && (DATACRUMBS_MODE == 1)
-static inline __attribute__((always_inline)) int mark_failed_events() {
-  u32 key = DATACRUMBS_FAILED_EVENTS_KEY;
+static inline __attribute__((always_inline)) int count_dropped(u32 key) {
   u32* failed_value = bpf_map_lookup_elem(&failed_request, &key);
   if (failed_value == NULL) {
     u32 init_val = 0;
@@ -156,13 +155,21 @@ static inline __attribute__((always_inline)) int mark_failed_events() {
     failed_value = bpf_map_lookup_elem(&failed_request, &key);
   }
   if (failed_value != NULL) {
+    // Plain, not atomic: bpftime runs this same program in ubpf, which may not take atomics. A
+    // count can then read low under contention.
     (*failed_value)++;
     DBG_PRINTK("Captured failed event: %d %d\n", key, *failed_value);
     return *failed_value;
   }
   return 0;
 }
+static inline __attribute__((always_inline)) int mark_failed_events() {
+  return count_dropped(DATACRUMBS_FAILED_EVENTS_KEY);
+}
 #else
+static inline __attribute__((always_inline)) int count_dropped(u32 key) {
+  return 0;
+}
 static inline __attribute__((always_inline)) int mark_failed_events() {
   return 0;
 }
@@ -673,6 +680,7 @@ static inline __attribute__((always_inline)) int generic_exit(struct pt_regs* ct
   }
   DATACRUMBS_SKIP_SMALL_EVENTS(fn, te, key);
   if (hot_probe_drop(event_id, te)) {        // rate-limit a runaway (busy-poll) probe
+    count_dropped(DATACRUMBS_RATE_DROPPED_KEY);
     bpf_map_delete_elem(&fn_pid_map, &key);  // pair consumed even though nothing is emitted
     return 0;
   }
@@ -840,6 +848,7 @@ static inline __attribute__((always_inline)) int usdt_exit(struct pt_regs* ctx, 
   }
   DATACRUMBS_SKIP_SMALL_EVENTS(fn, te, key);
   if (hot_probe_drop(event_id, te)) {        // rate-limit a runaway (busy-poll) probe
+    count_dropped(DATACRUMBS_RATE_DROPPED_KEY);
     bpf_map_delete_elem(&fn_pid_map, &key);  // pair consumed even though nothing is emitted
     return 0;
   }
@@ -983,8 +992,10 @@ static inline __attribute__((always_inline)) int generic_point(void* ctx, u64 at
     u64 start_ts = 0;
     if (!need_tracing(&key, &start_ts)) return 0;  // default: pid-gated like kprobes
   }
-  if (hot_probe_drop(event_id, now))
-    return 0;  // rate-limit a runaway (esp. system-wide) tracepoint
+  if (hot_probe_drop(event_id, now)) {  // rate-limit a runaway (esp. system-wide) tracepoint
+    count_dropped(DATACRUMBS_RATE_DROPPED_KEY);
+    return 0;
+  }
   struct generic_event_t* event;
   DATACRUMBS_RB_RESERVE(output, struct generic_event_t, event);
   event->type = config->probe_kind;

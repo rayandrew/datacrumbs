@@ -7,6 +7,9 @@
 
 static int DATACRUMBS_TS_KEY __attribute__((unused)) = 1;
 static int DATACRUMBS_FAILED_EVENTS_KEY __attribute__((unused)) = 2;
+// Hits the per-probe rate cap refused: counted, not emitted, so the health record says what the
+// trace leaves out.
+static int DATACRUMBS_RATE_DROPPED_KEY __attribute__((unused)) = 4;
 
 // A raw user stack snapshot (regs + N bytes from sp), for probes whose frame-pointer walk is too
 // shallow. Sampled onto its own ringbuf record. uregs holds pc, sp, fp, lr.
@@ -123,6 +126,10 @@ struct runtime_event_config_t {
   // that tid belongs to a traced process. 0 means off. This keeps external-waker identity, since
   // the waker is `current`, while dropping wakes from every untraced task on the box.
   unsigned int gate_tid_arg;
+  // A call shorter than this is not emitted. A kernel probe's own cost per hit is near the build
+  // threshold, so a shorter call is mostly the probe. bpftime probes run with zero. Not counted,
+  // since counting would add a map update to the kernel probes' most common path.
+  unsigned int min_dur_ns;
 };
 
 struct fn_t {

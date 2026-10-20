@@ -195,6 +195,7 @@ static int populate_event_arg_config(
   config.aggregate = aggregate ? 1u : 0u;
   config.capture_stack = capture_stack ? 1u : 0u;
   config.stack_dump_mask = stack_dump_mask;
+  config.min_dur_ns = DATACRUMBS_SKIP_SMALL_EVENTS_THRESHOLD_NS;
   if (!gate_tid_arg.empty() && arg_specs != nullptr) {
     for (unsigned int i = 0; i < arg_specs->size() && i < DATACRUMBS_MAX_CAPTURE_ARGS; ++i) {
       if ((*arg_specs)[i].label == gate_tid_arg) {
@@ -374,6 +375,17 @@ static void note_agg_full(const char* which, size_t drained, size_t capacity) {
   if (cfg->agg_full_drains.fetch_add(1) == 0)
     DC_LOG_WARN("%s agg_map full (%zu buckets) at a drain; hits since the last drain were lost",
                 which, capacity);
+}
+
+// Hits the rate cap refused, kernel and bpftime together, for the health record.
+static void note_dropped_counts(int failed_events_fd) {
+  auto cfg = datacrumbs::Singleton<datacrumbs::RuntimeConfigurationManager>::get_instance();
+  unsigned int rate_n = 0;
+  bpf_map_lookup_elem(failed_events_fd, &DATACRUMBS_RATE_DROPPED_KEY, &rate_n);
+#if defined(DATACRUMBS_BPFTIME_COMPATIBLE_FLAG) && (DATACRUMBS_BPFTIME_COMPATIBLE_FLAG == 1)
+  rate_n += datacrumbs::bpftime_hot_count(DATACRUMBS_RATE_DROPPED_KEY);
+#endif
+  cfg->rate_dropped.store(rate_n);
 }
 
 // Drain agg_map into COUNTER records. Buckets are deleted as consumed. Hot uprobes aggregate into
@@ -1170,6 +1182,7 @@ static int main_process(datacrumbs::EventProcessor* event_processor) {
       last_autodetach = time(nullptr);
       if (autodetach) poll_auto_detach(probe_guard_fd, event_processor);
       drain_agg_map(agg_fd, agg_capacity, event_processor);
+      note_dropped_counts(failed_events_fd);
     }
     // Logs what the loop saw, so a mid-run stall can be placed in time instead of inferred later.
     if (heartbeat_s > 0 && time(nullptr) - last_heartbeat >= heartbeat_s) {
@@ -1283,6 +1296,7 @@ static int main_process(datacrumbs::EventProcessor* event_processor) {
   if (err == 0) {
     DC_LOG_PRINT("Total %d events failed", failed_events);
   }
+  note_dropped_counts(failed_events_fd);
 #endif
 
 #if defined(DATACRUMBS_BPFTIME_COMPATIBLE_FLAG) && (DATACRUMBS_BPFTIME_COMPATIBLE_FLAG == 0)

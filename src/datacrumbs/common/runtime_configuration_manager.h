@@ -108,6 +108,8 @@ class RuntimeConfigurationManager {
   std::atomic<unsigned long long> agg_stranded_max{0};
   /// Hot uprobe hits the bpftime agent failed to record, such as entries a full fn_pid_map refused.
   std::atomic<unsigned long long> hot_failed{0};
+  /// Hits the per-probe rate cap refused.
+  std::atomic<unsigned long long> rate_dropped{0};
 
  private:
   void derive_configurations();

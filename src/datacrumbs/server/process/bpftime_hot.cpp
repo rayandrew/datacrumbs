@@ -7,6 +7,7 @@
 #include <datacrumbs/common/logging.h>
 #include <datacrumbs/common/runtime_configuration_manager.h>
 #include <datacrumbs/common/singleton.h>
+#include <datacrumbs/server/bpf/shared.h>
 #include <datacrumbs/server/process/bpf_map_util.h>
 #include <sys/stat.h>
 
@@ -162,10 +163,14 @@ int bpftime_hot_attach_uprobe(const std::string& binary, unsigned long offset,
                               unsigned long long cookie, int kernel_cfg_fd) {
   if (!g_inited) return -1;
   if (g_cfg_map_id >= 0 && kernel_cfg_fd >= 0) {
-    unsigned char buf[256] = {};  // > sizeof(runtime_event_config_t)
+    runtime_event_config_t config = {};
     unsigned long long k = cookie;
-    if (bpf_map_lookup_elem(kernel_cfg_fd, &k, buf) == 0)
-      bpftime_map_update_elem(g_cfg_map_id, &k, buf, 0);
+    if (bpf_map_lookup_elem(kernel_cfg_fd, &k, &config) == 0) {
+      // The kernel threshold is about one kernel probe's cost. A bpftime hit costs less, so a call
+      // that short is the program's own time and must be kept.
+      config.min_dur_ns = 0;
+      bpftime_map_update_elem(g_cfg_map_id, &k, &config, 0);
+    }
   }
   int pe = bpftime_uprobe_create(-1, -1, binary.c_str(), offset, false, 0);
   int px = bpftime_uprobe_create(-1, -1, binary.c_str(), offset, true, 0);
@@ -240,8 +245,12 @@ size_t bpftime_hot_agg_capacity() {
 }
 
 uint32_t bpftime_hot_failed_events() {
+  return bpftime_hot_count(kFailedEventsKey);
+}
+
+uint32_t bpftime_hot_count(uint32_t key) {
   if (!g_inited || g_failed_map_id < 0) return 0;
-  const void* v = bpftime_map_lookup_elem(g_failed_map_id, &kFailedEventsKey);
+  const void* v = bpftime_map_lookup_elem(g_failed_map_id, &key);
   return v ? *static_cast<const uint32_t*>(v) : 0;
 }
 

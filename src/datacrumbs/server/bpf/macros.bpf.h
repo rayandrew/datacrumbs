@@ -177,7 +177,7 @@
 // This frees the pairing slot before it returns. The pair is consumed either way, and a slot left
 // behind is lost until the same thread and function run again.
 #define DATACRUMBS_SKIP_SMALL_EVENTS(fn, te, key)                          \
-  if (te - fn->ts < DATACRUMBS_SKIP_SMALL_EVENTS_THRESHOLD_NS) {           \
+  if (te - fn->ts < config->min_dur_ns) {                                  \
     DBG_PRINTK("Skipping small event with duration %llu ns", te - fn->ts); \
     bpf_map_delete_elem(&fn_pid_map, &key);                                \
     return 0;                                                              \

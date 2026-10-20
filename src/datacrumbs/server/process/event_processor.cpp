@@ -251,6 +251,7 @@ int EventProcessor::finalize() {
     args->emplace("health.agg_full_drains", cfg->agg_full_drains.load());
     args->emplace("health.agg_stranded_max", cfg->agg_stranded_max.load());
     args->emplace("health.hot_failed", cfg->hot_failed.load());
+    args->emplace("health.rate_dropped", cfg->rate_dropped.load());
     const uint64_t id =
         Singleton<RuntimeConfigurationManager>::get_instance()->register_plugin_event(
             "datacrumbs", "server.health", "datacrumbs");

@@ -44,5 +44,8 @@ size_t bpftime_hot_agg_capacity();
 // apart from the kernel's failed_request, which the server reads separately.
 uint32_t bpftime_hot_failed_events();
 
+// The agent's count under one failed_request key, such as DATACRUMBS_RATE_DROPPED_KEY.
+uint32_t bpftime_hot_count(uint32_t key);
+
 }  // namespace datacrumbs
 #endif
