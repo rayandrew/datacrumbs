@@ -132,10 +132,17 @@ void EthtoolTelemetrySampler::on_start() {
     DC_LOG_WARN("[Telemetry] ethtool: no socket -> driver stats disabled");
     return;
   }
+  ifname_.assign(sources_.size(), {});
   index_.assign(sources_.size(), {});
   values_.assign(sources_.size(), {});
   for (std::size_t s = 0; s < sources_.size(); ++s) {
-    const std::string& dev = sources_[s].name;
+    // The source is named "<netdev>.vport", and a netdev name may itself hold a dot.
+    std::string dev = sources_[s].name;
+    constexpr std::string_view kSuffix = ".vport";
+    if (dev.size() > kSuffix.size() &&
+        dev.compare(dev.size() - kSuffix.size(), kSuffix.size(), kSuffix) == 0)
+      dev.resize(dev.size() - kSuffix.size());
+    ifname_[s] = dev;
     index_[s].assign(sources_[s].counters.size(), -1);
     const int n = ethtool_stat_count(fd_, dev.c_str());
     if (n <= 0) {
@@ -183,7 +190,7 @@ bool EthtoolTelemetrySampler::refresh(std::size_t src) {
   auto* st = reinterpret_cast<struct ethtool_stats*>(raw.data());
   st->cmd = ETHTOOL_GSTATS;
   st->n_stats = static_cast<uint32_t>(n);
-  if (!ethtool_call(fd_, sources_[src].name.c_str(), st)) return false;
+  if (!ethtool_call(fd_, ifname_[src].c_str(), st)) return false;
   for (std::size_t i = 0; i < n; ++i) values_[src][i] = st->data[i];
   return true;
 }

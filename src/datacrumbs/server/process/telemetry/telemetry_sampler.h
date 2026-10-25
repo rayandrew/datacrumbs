@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -81,6 +82,7 @@ class EthtoolTelemetrySampler : public TelemetrySampler {
   bool refresh(std::size_t src);
 
   int fd_ = -1;
+  std::vector<std::string> ifname_;                      // [source] netdev, the name less ".vport"
   std::vector<std::vector<int>> index_;                  // [source][counter] -> ethtool stat index
   std::vector<std::vector<unsigned long long>> values_;  // [source] full stat array this tick
 };
