@@ -69,6 +69,12 @@ struct dc_timesync_snapshot {
   // bridge_skew_ppb * (t_mono - bridge_mono_ns) / 1e9. bridge_mono_ns = 0 means no rate yet.
   int64_t bridge_mono_ns;
   int64_t bridge_skew_ppb;
+  // The newest sample of the offset fit (the shortest round trip of its burst), and how many of
+  // the window's samples the fit kept. A reader can refit from these after the run.
+  int64_t sample_phc_ns;
+  int64_t sample_offset_ns;
+  int64_t sample_delay_ns;
+  uint32_t fit_kept;
 };
 
 #ifdef __cplusplus
